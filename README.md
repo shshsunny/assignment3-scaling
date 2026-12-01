@@ -37,6 +37,22 @@ CUDA_VISIBLE_DEVICES=0 JAX_PLATFORMS=cuda .venv-a800/bin/python -c 'import jax; 
 CUDA_VISIBLE_DEVICES=0 .venv-a800/bin/python -m cs336_scaling.local.train --data local-data/dclm --config examples/a800.json
 ```
 
+如果下载 tokenizer 的第一次 HEAD 请求报 `[Errno 99] Cannot assign requested address`，请先确认计算节点能访问所用的下载端点。旧环境里的 `huggingface-hub==1.12.0` 还可能在重试时报告 `client has been closed`。可以单独更新下载客户端，并为本次公开数据下载指定节点可访问的镜像：
+
+```bash
+uv pip install --python .venv-a800/bin/python "huggingface-hub==1.27.0"
+HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_IMPLICIT_TOKEN=1 \
+    .venv-a800/bin/python -m cs336_scaling.local.prepare --output local-data/dclm --train-tokens 1048576
+```
+
+如果计算节点没有外网，可在有网络的登录节点或个人电脑上进入这个仓库，用 CPU 准备同一份数据。下面这条命令只安装数据准备依赖：
+
+```sh
+uv run --no-project --python 3.12 --with numpy==2.4.4 --with pyarrow==20.0.0 --with tokenizers==0.22.2 --with huggingface-hub==1.27.0 python -m cs336_scaling.local.prepare --output local-data/dclm --train-tokens 1048576
+```
+
+若登录节点共享同一 CephFS 目录，命令成功后计算节点可以直接训练。否则将生成的整个 `local-data/dclm` 目录复制到服务器仓库的 `local-data/` 下，再执行单卡训练命令。
+
 示例训练 1,048,576 tokens，分 256 个优化步、4 次验证。正式扫描时按最大单次训练预算准备数据，所有配置指向同一目录。准备程序为下一个 token 的标签额外保存一个 token，已有目录会受到覆盖保护。它按固定种子选择源分片，先用完整文档划分验证集，再写训练集，各文档追加 EOS。本地训练按文件顺序读取相同前缀，跨实验固定验证集和数据顺序。该子集与课程服务器的大规模打乱语料有不同的样本顺序和验证样本。
 
 已有本地 DCLM parquet 和相同的 tokenizer 时，可以离线准备：
