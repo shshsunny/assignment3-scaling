@@ -1,3 +1,4 @@
+import os
 from functools import partial
 from typing import Self
 
@@ -5,7 +6,6 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 from equinox import nn
-from flash_hog.jax.attention import dot_product_attention as fhog_dot_product_attention
 from jax import P
 from jaxtyping import Array, Float, Int
 
@@ -126,7 +126,7 @@ class BasicAttention(eqx.Module):
             lambda x: x.astype(value_state.dtype), (query_state, key_state)
         )
 
-        if jax.default_backend() == "cpu":
+        if jax.default_backend() == "cpu" or os.environ.get("CS336_ATTENTION_BACKEND") == "xla":
             attention = jax.nn.dot_product_attention(
                 query=query_state,
                 key=key_state,
@@ -135,6 +135,8 @@ class BasicAttention(eqx.Module):
                 implementation="xla",
             )
         else:
+            from flash_hog.jax.attention import dot_product_attention as fhog_dot_product_attention
+
             attention = fhog_dot_product_attention(
                 query=query_state,
                 key=key_state,

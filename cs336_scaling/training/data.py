@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread
+from typing import TYPE_CHECKING
 
 import equinox as eqx
 import jax
@@ -16,8 +17,10 @@ import numpy as np
 from jaxtyping import Array, Int
 from numpy.typing import NDArray
 
-from cs336_scaling.tokenized_data import DCLMDataResult
 from cs336_scaling.training.training_config import TrainingConfig
+
+if TYPE_CHECKING:
+    from cs336_scaling.tokenized_data import DCLMDataResult
 
 logger = logging.getLogger(__name__)
 
