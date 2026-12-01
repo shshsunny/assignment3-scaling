@@ -7,7 +7,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from threading import Event
+from threading import Event, Lock
 
 
 def sweep(data, configs, devices):
@@ -15,6 +15,7 @@ def sweep(data, configs, devices):
     for config in configs:
         jobs.put(config)
     stop = Event()
+    output_lock = Lock()
 
     def worker(device):
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=device)
@@ -26,6 +27,7 @@ def sweep(data, configs, devices):
                 break
             command = [
                 sys.executable,
+                "-u",
                 "-m",
                 "cs336_scaling.local.train",
                 "--data",
@@ -33,11 +35,25 @@ def sweep(data, configs, devices):
                 "--config",
                 str(config),
             ]
-            print(f"GPU {device}: {config}", flush=True)
-            result = subprocess.run(command, env=env)
-            if result.returncode:
-                failures.append((device, config, result.returncode))
-                if result.returncode < 0:
+            label = f"[GPU {device} | {config.stem}]"
+            with output_lock:
+                print(f"{label} Starting {config}", flush=True)
+            with subprocess.Popen(
+                command,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+            ) as process:
+                for line in process.stdout:
+                    message = line.removesuffix("\n")
+                    with output_lock:
+                        print(f"{label} {message}", flush=True)
+                code = process.wait()
+            if code:
+                failures.append((device, config, code))
+                if code < 0:
                     stop.set()
         return failures
 
@@ -63,7 +79,9 @@ def main():
             parser.error(f"File does not exist: {path}")
     failures = sweep(args.data, args.configs, devices)
     for device, path, code in failures:
-        print(f"GPU {device}: {path} exited with {code}", file=sys.stderr)
+        print(
+            f"[GPU {device} | {path.stem}] {path} exited with {code}", file=sys.stderr
+        )
     return int(bool(failures))
 
 

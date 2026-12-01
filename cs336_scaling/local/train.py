@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -185,7 +186,14 @@ def main():
         if manifest.exists():
             metadata["dataset_manifest"] = json.loads(manifest.read_text())
     args.output_root.mkdir(parents=True, exist_ok=True)
-    out = Path(tempfile.mkdtemp(prefix=f"{config.unique_id}-", dir=args.output_root))
+    device = os.getenv("CUDA_VISIBLE_DEVICES") or "auto"
+    config_name = "smoke" if args.smoke else (args.config or EXAMPLE).stem
+    # CUDA also accepts GPU UUIDs and MIG identifiers containing slashes.
+    tag = re.sub(r"[^\w.-]+", "-", f"gpu{device}-{config_name}")
+    tag = tag.encode("utf-8")[:160].decode("utf-8", errors="ignore")
+    out = Path(
+        tempfile.mkdtemp(prefix=f"{tag}-{config.unique_id}-", dir=args.output_root)
+    )
     print(f"Run directory: {out}", flush=True)
     (out / "training_config.json").write_text(config.model_dump_json(indent=2))
     os.environ["CS336_ATTENTION_BACKEND"] = "xla"
